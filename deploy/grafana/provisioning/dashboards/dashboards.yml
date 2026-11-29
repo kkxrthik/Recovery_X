@@ -1,0 +1,15 @@
+# =============================================================================
+# Grafana — Dashboard provider provisioning for RecoverX
+# =============================================================================
+apiVersion: 1
+
+providers:
+  - name:            RecoverX Dashboards
+    orgId:           1
+    type:            file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates:  true
+    options:
+      path:              /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

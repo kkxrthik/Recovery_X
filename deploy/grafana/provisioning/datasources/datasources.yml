@@ -1,0 +1,18 @@
+# =============================================================================
+# Grafana — Datasource provisioning for RecoverX
+# =============================================================================
+apiVersion: 1
+
+datasources:
+  - name:      Prometheus
+    type:      prometheus
+    uid:       prometheus-recoverx
+    url:       http://prometheus:9090
+    access:    proxy
+    isDefault: true
+    editable:  false
+    jsonData:
+      httpMethod:        POST
+      timeInterval:      15s
+      queryTimeout:      60s
+      exemplarTraceIdDestinations: []

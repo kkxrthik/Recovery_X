@@ -1,0 +1,23 @@
+# =============================================================================
+# RecoverX — pgBackRest Automated Backup Schedule (crontab)
+#
+# Schedule Policy:
+#   - Full Backup:        Sunday at 02:00 UTC
+#   - Differential:       Mon-Sat at 02:00 UTC
+#   - Incremental:        Hourly from 03:00 to 23:00 UTC
+#   - Archive Validation: Every 30 minutes
+# =============================================================================
+
+# Continuous WAL archiving is managed directly by PostgreSQL archive_command
+
+# Weekly Full Database Backup (Sunday 02:00)
+0 2 * * 0 /usr/bin/pgbackrest --stanza=recoverx --type=full backup >> /var/log/pgbackrest/backup-cron.log 2>&1
+
+# Daily Differential Backup (Monday-Saturday 02:00)
+0 2 * * 1-6 /usr/bin/pgbackrest --stanza=recoverx --type=diff backup >> /var/log/pgbackrest/backup-cron.log 2>&1
+
+# Hourly Incremental Backup (03:00 - 23:00)
+0 3-23 * * * /usr/bin/pgbackrest --stanza=recoverx --type=incr backup >> /var/log/pgbackrest/backup-cron.log 2>&1
+
+# Archive & Repository Integrity Verification (Every 30 mins)
+*/30 * * * * /usr/bin/pgbackrest --stanza=recoverx check >> /var/log/pgbackrest/check-cron.log 2>&1

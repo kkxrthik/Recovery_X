@@ -1,0 +1,239 @@
+{
+  "__inputs": [],
+  "__elements": {},
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.4.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" },
+    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
+    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "RecoverX platform overview — backend health, PostgreSQL, and etcd metrics",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-recoverx"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            { "options": { "0": { "color": "red",   "index": 1, "text": "DOWN" },
+                           "1": { "color": "green", "index": 0, "text": "UP"   } },
+              "type": "value" }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red",   "value": null },
+              { "color": "green", "value": 1    }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "colorMode":   "background",
+        "graphMode":   "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus-recoverx" },
+          "expr":        "up{job=\"recoverx-backend\"}",
+          "legendFormat": "Backend",
+          "refId":       "A"
+        }
+      ],
+      "title": "Backend Up",
+      "type":  "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-recoverx"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode":    "text",
+            "axisLabel":        "connections",
+            "axisPlacement":    "auto",
+            "barAlignment":     0,
+            "drawStyle":        "line",
+            "fillOpacity":      10,
+            "gradientMode":     "none",
+            "hideFrom":         { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation":"linear",
+            "lineWidth":        1,
+            "pointSize":        5,
+            "scaleDistribution":{ "type": "linear" },
+            "showPoints":       "never",
+            "spanNulls":        false,
+            "stacking":         { "group": "A", "mode": "none" },
+            "thresholdsStyle":  { "mode": "off" }
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 9, "x": 6, "y": 0 },
+      "id": 2,
+      "options": {
+        "legend": { "calcs": ["mean", "max"], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus-recoverx" },
+          "expr":        "pg_stat_activity_count{job=\"postgresql\"}",
+          "legendFormat": "Active connections",
+          "refId":       "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus-recoverx" },
+          "expr":        "pg_settings_max_connections{job=\"postgresql\"}",
+          "legendFormat": "Max connections",
+          "refId":       "B"
+        }
+      ],
+      "title": "PG Connections",
+      "type":  "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-recoverx"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode":    "text",
+            "axisLabel":        "bytes",
+            "axisPlacement":    "auto",
+            "barAlignment":     0,
+            "drawStyle":        "line",
+            "fillOpacity":      10,
+            "gradientMode":     "none",
+            "hideFrom":         { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation":"linear",
+            "lineWidth":        1,
+            "pointSize":        5,
+            "scaleDistribution":{ "type": "linear" },
+            "showPoints":       "never",
+            "spanNulls":        false,
+            "stacking":         { "group": "A", "mode": "none" },
+            "thresholdsStyle":  { "mode": "off" }
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 9, "x": 15, "y": 0 },
+      "id": 3,
+      "options": {
+        "legend": { "calcs": ["mean", "max"], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus-recoverx" },
+          "expr":        "pg_replication_lag{job=\"postgresql\"}",
+          "legendFormat": "Replication lag (bytes)",
+          "refId":       "A"
+        }
+      ],
+      "title": "Replication Lag",
+      "type":  "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-recoverx"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow","value": 3    },
+              { "color": "red",   "value": 10   }
+            ]
+          },
+          "unit": "short",
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 },
+      "id": 4,
+      "options": {
+        "colorMode":   "background",
+        "graphMode":   "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["sum"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus-recoverx" },
+          "expr":        "increase(etcd_server_leader_changes_seen_total{job=\"etcd\"}[1h])",
+          "legendFormat": "{{instance}}",
+          "refId":       "A"
+        }
+      ],
+      "title": "etcd Leader Changes (1h)",
+      "type":  "stat"
+    }
+  ],
+  "refresh":       "30s",
+  "schemaVersion": 36,
+  "tags":          ["recoverx", "postgresql", "etcd", "overview"],
+  "templating":    { "list": [] },
+  "time":          { "from": "now-1h", "to": "now" },
+  "timepicker":    {},
+  "timezone":      "browser",
+  "title":         "RecoverX Overview",
+  "uid":           "recoverx-overview",
+  "version":       1,
+  "weekStart":     ""
+}

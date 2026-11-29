@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS recoverx.chaos_results CASCADE;
+DROP TABLE IF EXISTS recoverx.managed_nodes CASCADE;
+DROP TABLE IF EXISTS recoverx.managed_clusters CASCADE;
+DROP TABLE IF EXISTS recoverx.projects CASCADE;
+DROP TABLE IF EXISTS recoverx.organization_invitations CASCADE;
+DROP TABLE IF EXISTS recoverx.organization_members CASCADE;
+DROP TABLE IF EXISTS recoverx.organizations CASCADE;
+DROP TABLE IF EXISTS recoverx.sessions CASCADE;
+DROP TABLE IF EXISTS recoverx.users CASCADE;

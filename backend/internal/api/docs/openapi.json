@@ -1,0 +1,371 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "RecoverX PostgreSQL HA & SaaS Management API",
+    "version": "1.0.0",
+    "description": "Multi-tenant PostgreSQL High Availability, Automated Failover, Distributed Coordination, Consistency Verification, and Point-in-Time Recovery (PITR) platform API."
+  },
+  "servers": [
+    { "url": "/api/v1", "description": "Versioned API v1" },
+    { "url": "/api", "description": "Default API prefix" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT access token issued by /auth/login or /auth/register. Roles: ADMIN, OPERATOR, VIEWER."
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string", "example": "role OPERATOR or higher is required for this operation" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "sre@recoverx.io" },
+          "name": { "type": "string", "example": "Alice SRE" },
+          "password": { "type": "string", "minLength": 8, "example": "StrongPass123!" },
+          "role": { "type": "string", "enum": ["ADMIN", "OPERATOR", "VIEWER"], "example": "OPERATOR" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "sre@recoverx.io" },
+          "password": { "type": "string", "example": "StrongPass123!" }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "required": ["refresh_token"],
+        "properties": {
+          "refresh_token": { "type": "string" }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "email": { "type": "string" },
+              "name": { "type": "string" },
+              "role": { "type": "string", "enum": ["ADMIN", "OPERATOR", "VIEWER"] },
+              "org_id": { "type": "string", "format": "uuid" }
+            }
+          },
+          "tokens": {
+            "type": "object",
+            "properties": {
+              "access_token": { "type": "string" },
+              "refresh_token": { "type": "string" },
+              "token_type": { "type": "string", "example": "Bearer" },
+              "expires_in": { "type": "integer", "example": 900 },
+              "session_id": { "type": "string", "format": "uuid" }
+            }
+          }
+        }
+      },
+      "OrganizationRequest": {
+        "type": "object",
+        "required": ["name", "slug"],
+        "properties": {
+          "name": { "type": "string", "example": "Acme Production" },
+          "slug": { "type": "string", "example": "acme-prod" }
+        }
+      },
+      "ProjectRequest": {
+        "type": "object",
+        "required": ["name", "slug"],
+        "properties": {
+          "name": { "type": "string", "example": "Payments DB" },
+          "slug": { "type": "string", "example": "payments-db" },
+          "description": { "type": "string" }
+        }
+      },
+      "RegisterClusterRequest": {
+        "type": "object",
+        "required": ["project_id", "cluster_key", "name"],
+        "properties": {
+          "project_id": { "type": "string", "format": "uuid" },
+          "cluster_key": { "type": "string", "example": "payments-pg-prod" },
+          "name": { "type": "string", "example": "Payments Primary HA" },
+          "stanza": { "type": "string", "example": "recoverx" },
+          "environment": { "type": "string", "example": "production" }
+        }
+      },
+      "RegisterNodeRequest": {
+        "type": "object",
+        "required": ["node_key", "host", "role"],
+        "properties": {
+          "node_key": { "type": "string", "example": "primary-1" },
+          "name": { "type": "string", "example": "postgres-primary" },
+          "role": { "type": "string", "enum": ["primary", "replica"] },
+          "host": { "type": "string", "example": "postgres-primary" },
+          "port": { "type": "integer", "example": 5432 },
+          "db_user": { "type": "string", "example": "recoverx" },
+          "password": { "type": "string", "description": "Encrypted at rest via AES-256-GCM; never returned in API responses" }
+        }
+      },
+      "FailoverRequest": {
+        "type": "object",
+        "properties": {
+          "target_replica_id": { "type": "string", "example": "replica1" },
+          "reason": { "type": "string", "example": "planned maintenance switchover" }
+        }
+      },
+      "RecoveryRequest": {
+        "type": "object",
+        "required": ["recovery_type", "target_node_id", "confirm"],
+        "properties": {
+          "recovery_type": { "type": "string", "enum": ["old_primary_rejoin", "replica_rebuild", "backup_restore"] },
+          "target_node_id": { "type": "string", "example": "replica2" },
+          "confirm": { "type": "boolean", "example": true },
+          "reason": { "type": "string" }
+        }
+      },
+      "PITRRequest": {
+        "type": "object",
+        "required": ["target_time"],
+        "properties": {
+          "target_time": { "type": "string", "format": "date-time", "example": "2026-11-26T15:27:56Z" },
+          "required_tables": { "type": "array", "items": { "type": "string" }, "example": ["recoverx.orders"] },
+          "overwrite_production": { "type": "boolean", "default": false },
+          "approve_production_replace": { "type": "boolean", "default": false },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register user account",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } } },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "400": { "description": "Validation error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Email already exists" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login and obtain JWT + refresh token",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } } },
+        "responses": {
+          "200": { "description": "Authenticated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "401": { "description": "Invalid credentials" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Rotate refresh token and issue new access token",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefreshRequest" } } } },
+        "responses": { "200": { "description": "Refreshed" }, "401": { "description": "Invalid or revoked refresh token" } }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Logout and revoke current session",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Logged out" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Get current user profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "User profile" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "List active user sessions",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Session list" } }
+      }
+    },
+    "/organizations": {
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "List organizations user belongs to (VIEWER+)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "VIEWER",
+        "responses": { "200": { "description": "Organization list" } }
+      },
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Create a new organization (ADMIN or authenticated creator)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrganizationRequest" } } } },
+        "responses": { "201": { "description": "Created" }, "409": { "description": "Slug conflict" } }
+      }
+    },
+    "/organizations/{orgId}/members": {
+      "get": {
+        "tags": ["Organizations"],
+        "summary": "List organization members (VIEWER+ with org isolation)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "orgId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Members" }, "403": { "description": "Org isolation violation" } }
+      },
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Add or update member role (ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "parameters": [{ "name": "orgId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Member updated" }, "403": { "description": "Forbidden" } }
+      }
+    },
+    "/organizations/{orgId}/invitations": {
+      "post": {
+        "tags": ["Organizations"],
+        "summary": "Invite user to organization (ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "parameters": [{ "name": "orgId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "201": { "description": "Invitation created" } }
+      }
+    },
+    "/organizations/{orgId}/projects": {
+      "get": {
+        "tags": ["Projects"],
+        "summary": "List projects in organization",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "orgId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Project list" } }
+      },
+      "post": {
+        "tags": ["Projects"],
+        "summary": "Create project in organization (ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "parameters": [{ "name": "orgId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectRequest" } } } },
+        "responses": { "201": { "description": "Project created" } }
+      }
+    },
+    "/saas/clusters": {
+      "get": {
+        "tags": ["Infrastructure"],
+        "summary": "List managed clusters scoped to organization",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Cluster list" } }
+      },
+      "post": {
+        "tags": ["Infrastructure"],
+        "summary": "Register a PostgreSQL cluster (ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterClusterRequest" } } } },
+        "responses": { "201": { "description": "Cluster registered" } }
+      }
+    },
+    "/clusters/{id}/settings/{section}": {
+      "put": {
+        "tags": ["Infrastructure"],
+        "summary": "Update cluster configuration (monitoring, detection, backup, wal, replication, recovery, failover, notifications) — ADMIN required",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "section", "in": "path", "required": true, "schema": { "type": "string", "enum": ["monitoring", "detection", "backup", "wal", "replication", "recovery", "failover", "notifications"] } }
+        ],
+        "responses": { "200": { "description": "Updated cluster configuration" }, "403": { "description": "Forbidden" } }
+      }
+    },
+    "/clusters/{id}/nodes": {
+      "get": {
+        "tags": ["Infrastructure"],
+        "summary": "List managed nodes (credentials masked)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Node list (no passwords)" } }
+      },
+      "post": {
+        "tags": ["Infrastructure"],
+        "summary": "Register PostgreSQL node with encrypted credentials (ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "ADMIN",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterNodeRequest" } } } },
+        "responses": { "201": { "description": "Node registered" } }
+      }
+    },
+    "/clusters/{id}/failover": {
+      "post": {
+        "tags": ["Failover & Coordination"],
+        "summary": "Trigger manual PostgreSQL failover (OPERATOR or ADMIN required, rate-limited)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "OPERATOR",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FailoverRequest" } } } },
+        "responses": { "202": { "description": "Failover initiated" }, "403": { "description": "Insufficient role or org isolation" }, "429": { "description": "Rate limit exceeded" } }
+      }
+    },
+    "/clusters/{id}/recovery": {
+      "post": {
+        "tags": ["Recovery & PITR"],
+        "summary": "Trigger cluster recovery (old_primary_rejoin, replica_rebuild) — OPERATOR or ADMIN required",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "OPERATOR",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RecoveryRequest" } } } },
+        "responses": { "202": { "description": "Recovery initiated" }, "400": { "description": "Invalid request or missing confirm:true" }, "403": { "description": "Forbidden" } }
+      }
+    },
+    "/clusters/{id}/pitr": {
+      "post": {
+        "tags": ["Recovery & PITR"],
+        "summary": "Trigger isolated Point-in-Time Recovery (OPERATOR or ADMIN required)",
+        "security": [{ "BearerAuth": [] }],
+        "x-required-role": "OPERATOR",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PITRRequest" } } } },
+        "responses": { "202": { "description": "PITR initiated" }, "400": { "description": "Invalid target timestamp or missing WAL archive" }, "403": { "description": "Forbidden" } }
+      }
+    },
+    "/backups": {
+      "get": { "tags": ["Backups"], "summary": "List pgBackRest backups and archive status", "responses": { "200": { "description": "Backups list" } } },
+      "post": { "tags": ["Backups"], "summary": "Trigger pgBackRest backup (OPERATOR+ required)", "security": [{ "BearerAuth": [] }], "x-required-role": "OPERATOR", "responses": { "201": { "description": "Backup created" }, "403": { "description": "Forbidden" } } }
+    },
+    "/clusters/{id}/consistency": {
+      "get": { "tags": ["Recovery & PITR"], "summary": "Run physical & logical consistency verification", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Consistency report" } } }
+    },
+    "/analytics/rto-rpo": {
+      "get": { "tags": ["Analytics & Chaos"], "summary": "Get platform-wide RTO/RPO and SLO compliance analytics", "responses": { "200": { "description": "RTO/RPO analytics" } } }
+    },
+    "/clusters/{id}/analytics/rto-rpo": {
+      "get": { "tags": ["Analytics & Chaos"], "summary": "Get cluster RTO/RPO analytics", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "RTO/RPO analytics" } } }
+    },
+    "/chaos/results": {
+      "get": { "tags": ["Analytics & Chaos"], "summary": "List chaos testing results", "responses": { "200": { "description": "Chaos results" } } }
+    },
+    "/audit": {
+      "get": { "tags": ["Security & Audit"], "summary": "Query immutable audit logs (scoped to org)", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "Audit records" } } }
+    },
+    "/audit/export": {
+      "get": { "tags": ["Security & Audit"], "summary": "Export audit logs as CSV", "security": [{ "BearerAuth": [] }], "responses": { "200": { "description": "CSV stream" } } }
+    }
+  }
+}

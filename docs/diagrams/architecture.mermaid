@@ -1,0 +1,124 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontSize': '14px'}}}%%
+flowchart LR
+    %% ── External clients ──────────────────────────────────────────────────
+    USER["Browser / API Client"]
+
+    %% ── Frontend & API layer ──────────────────────────────────────────────
+    subgraph FE["Frontend Layer"]
+        NGINX["Nginx :80\nSPA + Reverse Proxy"]
+    end
+
+    subgraph API["Backend - RecoverX API :8080"]
+        AUTH["Auth Engine\ninternal/auth"]
+        AUDIT["Audit Engine\ninternal/audit"]
+        REST["REST Handlers\ncmd/recoverx"]
+        NOTIF["Notifications\ninternal/notifications"]
+    end
+
+    %% ── Engine layer ──────────────────────────────────────────────────────
+    subgraph ENGINES["Control Plane Engines"]
+        CLUSTER["Cluster Mgmt\ninternal/cluster"]
+        POOL["PG Pool\ninternal/postgres"]
+        REPMON["Replication Mon\ninternal/replication"]
+        HEALTH["Health Monitor\ninternal/health"]
+        DETECT["Failure Detection\ninternal/detection"]
+        COORD["Coordination\ninternal/coordination"]
+        FENCE["Fencing\ninternal/fencing"]
+        FAILOVER["Failover\ninternal/failover"]
+        BACKUP["Backup Mgmt\ninternal/backup"]
+        PITR["PITR\ninternal/pitr"]
+        RECOVERY["Recovery\ninternal/recovery"]
+        CONSIST["Consistency\ninternal/consistency"]
+        BENCH["Reliability Bench\ninternal/reliability"]
+    end
+
+    %% ── Data / Infrastructure layer ───────────────────────────────────────
+    subgraph DB["PostgreSQL Cluster"]
+        PG_PRI["postgres-primary\n:5432"]
+        PG_REP["postgres-replica\n:5433\nhot-standby"]
+    end
+
+    subgraph ETCD["etcd Cluster"]
+        ETCD1["etcd1\n:2379"]
+        ETCD2["etcd2\n:2379"]
+        ETCD3["etcd3\n:2379"]
+    end
+
+    subgraph OBS["Observability"]
+        PROM["Prometheus\n:9090"]
+        GRAF["Grafana\n:3000"]
+        PGX["postgres-exporter\n:9187"]
+    end
+
+    PGBR["pgBackRest\nBackup Repository"]
+
+    %% ── Connections ───────────────────────────────────────────────────────
+
+    %% Client to frontend/API
+    USER -->|"HTTPS :80"| NGINX
+    NGINX -->|"proxy /api/*"| REST
+    USER -->|"Direct API :8080"| REST
+
+    %% API internals
+    REST --> AUTH
+    REST --> AUDIT
+    REST --> CLUSTER
+    REST --> BACKUP
+    REST --> PITR
+    REST --> NOTIF
+
+    %% Engines to DB
+    CLUSTER --> POOL
+    POOL -->|"read/write"| PG_PRI
+    POOL -->|"read-only"| PG_REP
+    HEALTH --> POOL
+    REPMON --> POOL
+    BENCH --> POOL
+    CONSIST --> POOL
+
+    %% WAL replication
+    PG_PRI -->|"WAL stream"| PG_REP
+
+    %% Engines to etcd
+    COORD -->|"leader election\ndist. locks"| ETCD1
+    COORD --> ETCD2
+    COORD --> ETCD3
+    CLUSTER -->|"topology state"| COORD
+    DETECT --> COORD
+    FAILOVER --> COORD
+    FENCE --> COORD
+
+    %% Engine interactions
+    HEALTH -->|"NodeHealthEvent"| DETECT
+    DETECT -->|"FailureDetectedEvent"| FAILOVER
+    FAILOVER --> FENCE
+    FAILOVER --> CLUSTER
+    FAILOVER --> NOTIF
+    REPMON -->|"lag events"| DETECT
+    PITR --> RECOVERY
+    RECOVERY --> CONSIST
+    RECOVERY --> CLUSTER
+    BACKUP -->|"backup-push"| PGBR
+    RECOVERY -->|"restore"| PGBR
+
+    %% Observability
+    REST -->|"/metrics"| PROM
+    PG_PRI --> PGX
+    PGX --> PROM
+    ETCD1 -->|"metrics :2381"| PROM
+    ETCD2 -->|"metrics :2381"| PROM
+    ETCD3 -->|"metrics :2381"| PROM
+    PROM --> GRAF
+
+    %% Style classes
+    classDef engine  fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef infra   fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef obs     fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef api     fill:#f3e8ff,stroke:#9333ea,color:#581c87
+    classDef fe      fill:#ffe4e6,stroke:#e11d48,color:#881337
+
+    class AUTH,AUDIT,REST,NOTIF api
+    class CLUSTER,POOL,REPMON,HEALTH,DETECT,COORD,FENCE,FAILOVER,BACKUP,PITR,RECOVERY,CONSIST,BENCH engine
+    class PG_PRI,PG_REP,ETCD1,ETCD2,ETCD3,PGBR infra
+    class PROM,GRAF,PGX obs
+    class NGINX fe

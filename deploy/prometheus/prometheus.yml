@@ -1,0 +1,58 @@
+# =============================================================================
+# Prometheus 2.x configuration — RecoverX platform
+# =============================================================================
+
+global:
+  scrape_interval:     15s   # How often to scrape targets by default
+  evaluation_interval: 15s   # How often to evaluate alerting rules
+  scrape_timeout:      10s
+
+  # Labels attached to all time-series scraped from this Prometheus instance
+  external_labels:
+    cluster: recoverx
+    env:     docker
+
+# ── Alerting ─────────────────────────────────────────────────────────────────
+# Uncomment and configure if you add an Alertmanager instance.
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['alertmanager:9093']
+
+# ── Rule files ────────────────────────────────────────────────────────────────
+# rule_files:
+#   - /etc/prometheus/rules/*.yml
+
+# ── Scrape configurations ─────────────────────────────────────────────────────
+scrape_configs:
+
+  # ── Self-monitoring ─────────────────────────────────────────────────────────
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # ── RecoverX Backend ────────────────────────────────────────────────────────
+  - job_name: recoverx-backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['backend:8080']
+        labels:
+          service: backend
+
+  # ── PostgreSQL (via postgres-exporter) ──────────────────────────────────────
+  - job_name: postgresql
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: postgresql
+
+  # ── etcd cluster ─────────────────────────────────────────────────────────────
+  - job_name: etcd
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 'etcd1:2381'
+          - 'etcd2:2381'
+          - 'etcd3:2381'
+        labels:
+          service: etcd

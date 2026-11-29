@@ -1,0 +1,347 @@
+services:
+
+  # ── PostgreSQL Primary Node ──────────────────────────────────────────────────
+  postgres-primary:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    container_name: recoverx-postgres-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-recoverx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recoverx_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-recoverx}
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-repl_pass_secure}
+    volumes:
+      - postgres-primary-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/primary/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} && psql -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} -c 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  # ── PostgreSQL Streaming Replica 1 ──────────────────────────────────────────
+  postgres-replica1:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    container_name: recoverx-postgres-replica1
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recoverx_pass}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-repl_pass_secure}
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-repl_pass_secure}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      REPLICA_NAME: replica1
+      REPLICA_SLOT: replica1_slot
+      POSTGRES_USER: ${POSTGRES_USER:-recoverx}
+      POSTGRES_DB: ${POSTGRES_DB:-recoverx}
+    volumes:
+      - postgres-replica1-data:/var/lib/postgresql/data
+      - ./postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/replica/entrypoint.sh:/entrypoint-replica.sh:ro
+      - ./pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+    entrypoint: ["bash", "/entrypoint-replica.sh"]
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} && psql -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} -c 'SELECT pg_is_in_recovery()' | grep -q t"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  # ── PostgreSQL Streaming Replica 2 ──────────────────────────────────────────
+  postgres-replica2:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    container_name: recoverx-postgres-replica2
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recoverx_pass}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-repl_pass_secure}
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-repl_pass_secure}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      REPLICA_NAME: replica2
+      REPLICA_SLOT: replica2_slot
+      POSTGRES_USER: ${POSTGRES_USER:-recoverx}
+      POSTGRES_DB: ${POSTGRES_DB:-recoverx}
+    volumes:
+      - postgres-replica2-data:/var/lib/postgresql/data
+      - ./postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/replica/entrypoint.sh:/entrypoint-replica.sh:ro
+      - ./pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+    entrypoint: ["bash", "/entrypoint-replica.sh"]
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} && psql -U ${POSTGRES_USER:-recoverx} -d ${POSTGRES_DB:-recoverx} -c 'SELECT pg_is_in_recovery()' | grep -q t"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  # ── pgBackRest Dedicated Backup Service ─────────────────────────────────────
+  pgbackrest:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    container_name: recoverx-pgbackrest
+    environment:
+      PGBACKREST_STANZA: ${PGBACKREST_STANZA:-recoverx}
+      POSTGRES_USER: ${POSTGRES_USER:-recoverx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recoverx_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-recoverx}
+    volumes:
+      - pgbackrest-repo:/var/lib/pgbackrest
+      - ./pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    command: tail -f /dev/null
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - recoverx-net
+
+  # ── Toxiproxy Fault Injection Gateway ───────────────────────────────────────
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: recoverx-toxiproxy
+    ports:
+      - "8474:8474"
+      - "5435:5435"
+    networks:
+      - recoverx-net
+
+  # ── etcd Cluster ────────────────────────────────────────────────────────────
+  etcd1:
+    image: quay.io/coreos/etcd:v3.5.12
+    container_name: recoverx-etcd1
+    environment:
+      ETCD_NAME: etcd1
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+      ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER_TOKEN: recoverx-etcd-cluster
+      ETCD_LISTEN_METRICS_URLS: http://0.0.0.0:2381
+    volumes:
+      - etcd1-data:/etcd-data
+    ports:
+      - "2379:2379"
+      - "2380:2380"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://localhost:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  etcd2:
+    image: quay.io/coreos/etcd:v3.5.12
+    container_name: recoverx-etcd2
+    environment:
+      ETCD_NAME: etcd2
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+      ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER_TOKEN: recoverx-etcd-cluster
+      ETCD_LISTEN_METRICS_URLS: http://0.0.0.0:2381
+    volumes:
+      - etcd2-data:/etcd-data
+    ports:
+      - "2381:2379"
+      - "2382:2380"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://localhost:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  etcd3:
+    image: quay.io/coreos/etcd:v3.5.12
+    container_name: recoverx-etcd3
+    environment:
+      ETCD_NAME: etcd3
+      ETCD_DATA_DIR: /etcd-data
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+      ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      ETCD_INITIAL_CLUSTER_STATE: new
+      ETCD_INITIAL_CLUSTER_TOKEN: recoverx-etcd-cluster
+      ETCD_LISTEN_METRICS_URLS: http://0.0.0.0:2381
+    volumes:
+      - etcd3-data:/etcd-data
+    ports:
+      - "2383:2379"
+      - "2384:2380"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://localhost:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  # ── Observability ───────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: recoverx-prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - recoverx-net
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: recoverx-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin_secure_pass}
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - recoverx-net
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: recoverx-postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-recoverx}:${POSTGRES_PASSWORD:-recoverx_pass}@postgres-primary:5432/${POSTGRES_DB:-recoverx}?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:9187/metrics || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - recoverx-net
+
+  # ── Application Services ────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: recoverx-backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://recoverx:recoverx_pass@postgres-primary:5432/recoverx?sslmode=disable}
+      ETCD_ENDPOINTS: ${ETCD_ENDPOINTS:-http://etcd1:2379,http://etcd2:2379,http://etcd3:2379}
+      JWT_SECRET: ${JWT_SECRET:-change_this_secret}
+      PORT: ${PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      MIGRATIONS_PATH: ${MIGRATIONS_PATH:-/migrations}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - pgbackrest-repo:/var/lib/pgbackrest:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      etcd1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - recoverx-net
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: recoverx-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:80/nginx-health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - recoverx-net
+
+# ── Persistent Volumes ───────────────────────────────────────────────────────
+volumes:
+  postgres-primary-data:
+  postgres-replica1-data:
+  postgres-replica2-data:
+  pgbackrest-repo:
+  etcd1-data:
+  etcd2-data:
+  etcd3-data:
+  prometheus-data:
+  grafana-data:
+
+# ── Networks ─────────────────────────────────────────────────────────────────
+networks:
+  recoverx-net:
+    driver: bridge
