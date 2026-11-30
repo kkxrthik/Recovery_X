@@ -17,6 +17,7 @@ interface DataTableProps<T> {
   pageSize?: number;
   emptyTitle?: string;
   emptyDescription?: string;
+  onRowClick?: (row: T) => void;
 }
 
 export function DataTable<T>({
@@ -28,6 +29,7 @@ export function DataTable<T>({
   pageSize = 10,
   emptyTitle = 'No records found',
   emptyDescription,
+  onRowClick,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -87,7 +89,11 @@ export function DataTable<T>({
             </thead>
             <tbody>
               {paged.map((row, i) => (
-                <tr key={rowKey(row, i)}>
+                <tr
+                  key={rowKey(row, i)}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  style={onRowClick ? { cursor: 'pointer' } : undefined}
+                >
                   {columns.map((c) => (
                     <td key={c.key}>{c.render(row)}</td>
                   ))}

@@ -12,7 +12,7 @@ import { TopologyPage } from './pages/TopologyPage';
 import { NodesPage } from './pages/NodesPage';
 import { ReplicationPage } from './pages/ReplicationPage';
 import { WalPage } from './pages/WalPage';
-import Failover from './pages/Failover';
+import FailoverPage from './pages/FailoverPage';
 
 const ShellRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <ProtectedRoute>
@@ -34,7 +34,7 @@ export const App: React.FC = () => {
         <Route path="/nodes" element={<ShellRoute><NodesPage /></ShellRoute>} />
         <Route path="/replication" element={<ShellRoute><ReplicationPage /></ShellRoute>} />
         <Route path="/wal" element={<ShellRoute><WalPage /></ShellRoute>} />
-        <Route path="/failover" element={<ShellRoute><Failover /></ShellRoute>} />
+        <Route path="/failover" element={<ShellRoute><FailoverPage /></ShellRoute>} />
         <Route path="/backups" element={<ShellRoute><OverviewPage /></ShellRoute>} />
         <Route path="/pitr" element={<ShellRoute><OverviewPage /></ShellRoute>} />
         <Route path="/recovery" element={<ShellRoute><OverviewPage /></ShellRoute>} />
