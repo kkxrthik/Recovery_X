@@ -15,6 +15,8 @@ import { WalPage } from './pages/WalPage';
 import FailoverPage from './pages/FailoverPage';
 import { BackupsPage } from './pages/BackupsPage';
 import { PITRPage } from './pages/PITRPage';
+import { RecoveryPage } from './pages/RecoveryPage';
+import { ConsistencyPage } from './pages/ConsistencyPage';
 
 const ShellRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <ProtectedRoute>
@@ -39,8 +41,8 @@ export const App: React.FC = () => {
         <Route path="/failover" element={<ShellRoute><FailoverPage /></ShellRoute>} />
         <Route path="/backups" element={<ShellRoute><BackupsPage /></ShellRoute>} />
         <Route path="/pitr" element={<ShellRoute><PITRPage /></ShellRoute>} />
-        <Route path="/recovery" element={<ShellRoute><OverviewPage /></ShellRoute>} />
-        <Route path="/consistency" element={<ShellRoute><OverviewPage /></ShellRoute>} />
+        <Route path="/recovery" element={<ShellRoute><RecoveryPage /></ShellRoute>} />
+        <Route path="/consistency" element={<ShellRoute><ConsistencyPage /></ShellRoute>} />
         <Route path="/reliability" element={<ShellRoute><OverviewPage /></ShellRoute>} />
         <Route path="/chaos" element={<ShellRoute><OverviewPage /></ShellRoute>} />
         <Route path="/alerts" element={<ShellRoute><OverviewPage /></ShellRoute>} />
