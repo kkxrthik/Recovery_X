@@ -19,6 +19,9 @@ import { RecoveryPage } from './pages/RecoveryPage';
 import { ConsistencyPage } from './pages/ConsistencyPage';
 import { ReliabilityPage } from './pages/ReliabilityPage';
 import { ChaosPage } from './pages/ChaosPage';
+import { AlertsPage } from './pages/AlertsPage';
+import { UsersPage } from './pages/UsersPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 const ShellRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <ProtectedRoute>
@@ -47,9 +50,9 @@ export const App: React.FC = () => {
         <Route path="/consistency" element={<ShellRoute><ConsistencyPage /></ShellRoute>} />
         <Route path="/reliability" element={<ShellRoute><ReliabilityPage /></ShellRoute>} />
         <Route path="/chaos" element={<ShellRoute><ChaosPage /></ShellRoute>} />
-        <Route path="/alerts" element={<ShellRoute><OverviewPage /></ShellRoute>} />
-        <Route path="/users" element={<ShellRoute><OrganizationsPage /></ShellRoute>} />
-        <Route path="/settings" element={<ShellRoute><OrganizationsPage /></ShellRoute>} />
+        <Route path="/alerts" element={<ShellRoute><AlertsPage /></ShellRoute>} />
+        <Route path="/users" element={<ShellRoute><UsersPage /></ShellRoute>} />
+        <Route path="/settings" element={<ShellRoute><SettingsPage /></ShellRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthProvider>
